@@ -1,0 +1,223 @@
+@startuml pm-se-class-v4-refined
+skinparam classAttributeIconSize 0
+
+' CONTEXT
+package Context as Ctx {
+  package CoreArtifacts as Core {
+
+    abstract class Artifact {
+      createdAt: DateTime
+    }
+
+    class Issue {
+      number: Integer
+      title: String
+      body: String
+      state: String
+      closedAt: DateTime
+    }
+
+    class PR {
+      number: Integer
+      title: String
+      body: String
+      state: String
+      draft: Boolean
+      mergedAt: DateTime
+      closedAt: DateTime
+    }
+
+    class Commit {
+      sha: String
+      message: String
+      timestamp: DateTime
+    }
+
+    class Label {
+      name: String
+      color: String
+      description: String
+    }
+
+    class Milestone {
+      title: String
+      dueOn: DateTime
+      state: String
+    }
+
+    class Comment {
+      body: String
+      timestamp: DateTime
+    }
+
+    Artifact <|-- Issue
+    Artifact <|-- PR
+    Artifact <|-- Commit
+    Artifact <|-- Label
+    Artifact <|-- Milestone
+    Artifact <|-- Comment
+
+    ' Artifact relationships
+    Issue "0..*" -- "0..*" PR : linkedPRs
+    Issue "0..*" -- "0..*" Commit : linkedCommits
+    PR "0..*" -- "0..*" Commit : linkedCommits
+    Issue "1" -- "0..*" Label
+    PR "1" -- "0..*" Label
+    Issue "1" -- "0..1" Milestone
+    PR "1" -- "0..1" Milestone
+    Issue "1" -- "0..*" Comment
+    PR   "1" -- "0..*" Comment
+
+    ' GitHub Actions
+    class Workflow {
+      path: String
+      name: String
+    }
+
+    class WorkflowRun {
+      runId: String
+      status: String
+      conclusion: String
+      startedAt: DateTime
+      completedAt: DateTime
+    }
+
+    class Job {
+      name: String
+      status: String
+      conclusion: String
+      startedAt: DateTime
+      completedAt: DateTime
+    }
+
+    class Step {
+      name: String
+      status: String
+      conclusion: String
+      completedAt: DateTime
+    }
+
+    Artifact <|-- Workflow
+    Artifact <|-- WorkflowRun
+    Artifact <|-- Job
+    Artifact <|-- Step
+
+    Workflow "1" -- "0..*" WorkflowRun
+    WorkflowRun "1" -- "1..*" Job
+    Job "1" -- "1..*" Step
+
+    note bottom of Artifact
+      Issues & PRs have a unique ID.
+      Commits use SHA.
+    end note
+  }
+
+  ' Actors 
+  package Actors {
+    abstract class Actor {
+      login: String
+    }
+
+    class HumanUser {
+      displayName: String
+    }
+
+    class Automation {
+      kind: String
+      isTrusted: Boolean
+    }
+
+    class GitHubActionBot {
+      ciType: String
+    }
+
+    Actor <|-- HumanUser
+    Actor <|-- Automation
+    Automation <|-- GitHubActionBot
+  }
+}
+
+'  EVENTS 
+package Events {
+  class Event {
+    eid: String
+    timestamp: DateTime
+  }
+
+  note bottom of Event
+    Each event links to relevant objects (e.g., PRs, labels, bots)
+  end note
+}
+
+' ACTIVITIES 
+package Activities {
+  abstract class Activity {
+    name: String
+    lifecycle: String
+  }
+
+  class Created
+  class Closed
+  class Merged
+  class Authored
+  class Triggered
+  class Completed
+  class Started
+  class AssociationChanged
+
+
+  Activity <|-- Opened     
+  Activity <|-- Closed
+  Activity <|-- Merged
+  Activity <|-- Authored 
+  Activity <|-- Trggered
+  Activity <|-- Started
+  Activity <|-- Completed
+  Activity <|-- Faiiled
+  Activity <|-- AssociationChanged
+  
+
+  note top of AssociationChanged
+    Generic activity for adding or removing links between objects.
+    The role (e.g., label, comment, reviewer) and type (add/remove)
+    are stored in the AssociationContext.
+  end note
+}
+
+'  EVENT to ACTIVITY BINDING 
+Events.Event "1" -- "1" Activities.Activity : activity
+
+'  EVENT BINDINGS 
+Events.Event --> PR : primary
+Events.Event --> Issue : primary
+Events.Event --> Commit : primary
+Events.Event --> Actor : actor
+Events.Event --> Label : target
+Events.Event --> Milestone : target
+Events.Event --> Comment : target
+Events.Event --> Workflow : workflow
+Events.Event --> WorkflowRun : run
+Events.Event --> Job : job
+Events.Event --> Step : step
+
+' ASSOCIATION CONTEXT 
+package AssociationContextPkg {
+  class AssociationRole <<enumeration>> {
+    label
+    reviewer
+    milestone
+    linkedPR
+    linkedCommit
+    comment
+  }
+
+  class AssociationContext {
+    role: AssociationRole
+    change: String  ' add | remove
+    value: String
+  }
+
+  Activities.AssociationChanged "0..1" -- "0..1" AssociationContext
+}
+
+@enduml
